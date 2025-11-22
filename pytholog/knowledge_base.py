@@ -22,6 +22,23 @@ class KnowledgeBase(object):
         KnowledgeBase.__id += 1
         self.name = name
         self._cache = {}
+
+    def rem_kn(self, kn):
+        for i in kn:
+            i = Fact(i)
+            g = [Goal(Fact(r.to_string())) for r in i.rhs]
+            if i.lh.predicate in self.db:
+                self.db[i.lh.predicate]["facts"].pop(i)
+                self.db[i.lh.predicate]["terms"].pop(i.terms)
+                self.db[i.lh.predicate]["goals"].pop(g)
+
+                # delete it if it is now empty
+                if not len(self.db[i.lh.predicate]["facts"]) \
+                        and not len(self.db[i.lh.predicate]["terms"]) \
+                        and not len(self.db[i.lh.predicate]["goals"]):
+                    del self.db[i.lh.predicate]
+
+                self.clear_cache()
     
     ## the main function that adds new entries or append existing ones
     ## it creates "facts", "goals" and "terms" buckets for each predicate
@@ -30,12 +47,17 @@ class KnowledgeBase(object):
             i = Fact(i)
             ## rhs are stored as Expr here we change class to Goal
             g = [Goal(Fact(r.to_string())) for r in i.rhs]
+
             if i.lh.predicate in self.db:
                 self.db[i.lh.predicate]["facts"].push(i)
                 self.db[i.lh.predicate]["terms"].push(i.terms)
                 self.db[i.lh.predicate]["goals"].push(g)
-                #self.db[i.lh.predicate]["terms"].append(i.terms)
+                # self.db[i.lh.predicate]["terms"].append(i.terms)
+                indx, look_up = term_checker(Expr(i.to_string()))
+                if look_up in self._cache:
+                    del self._cache[look_up]
             else:
+                # initialize the knowledge base
                 self.db[i.lh.predicate] = {}
                 self.db[i.lh.predicate]["facts"] = FactHeap()
                 self.db[i.lh.predicate]["facts"].push(i)
@@ -45,6 +67,9 @@ class KnowledgeBase(object):
                 self.db[i.lh.predicate]["terms"].push(i.terms)
                 #self.db[i.lh.predicate]["goals"] = [g]
                 #self.db[i.lh.predicate]["terms"] = [i.terms]
+
+    def add(self, predicate, *values):
+        return self.add_kn([Fact(f"{predicate}({', '.join(str(x) for x in values)})")])
             
     def __call__(self, args):
         self.add_kn(args)
@@ -53,6 +78,9 @@ class KnowledgeBase(object):
     ## it is only to be user intuitive readable method                                      
     def query(self, expr, cut = False, show_path = False):
         return rule_query(self, expr, cut, show_path)
+
+    def q(self, predicate, *values):
+        return rule_query(self, Expr(f"{predicate}({', '.join(str(x) for x in values)})"))
         
     def rule_search(self, expr):
         if expr.predicate not in self.db:
